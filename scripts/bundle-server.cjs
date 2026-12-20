@@ -37,7 +37,7 @@ esbuild.buildSync({
   keepNames: true,
   legalComments: 'none',
   // node:sqlite es builtin de Node, no debe intentar empaquetarlo
-  external: ['node:sqlite'],
+  external: ['node:sqlite', '@aws-sdk/client-s3'],
   banner: {
     js: "import{createRequire as __cr}from'node:module';const require=__cr(import.meta.url);",
   },

@@ -7,14 +7,14 @@ const MAX_AMOUNT = 9_999_999_999.99;
 const MAX_EXCHANGE_RATE = 1_000_000;
 
 export const currencySchema = z.enum(['BS'], {
-  errorMap: () => ({ message: 'Los montos se registran en Bolívares (Bs.)' }),
+  error: 'Los montos se registran en Bolívares (Bs.)',
 });
 export const amountTypeSchema = z.enum(['taxable', 'exempt', 'both'], {
-  errorMap: () => ({ message: 'El tipo de monto debe ser imponible, exento o ambos' }),
+  error: 'El tipo de monto debe ser imponible, exento o ambos',
 });
 
 export const rifSchema = z
-  .string({ required_error: 'El RIF es obligatorio' })
+  .string({ error: 'El RIF es obligatorio' })
   .trim()
   .transform((value) => value.toUpperCase())
   .refine(
@@ -25,7 +25,7 @@ export const rifSchema = z
 /** Fecha obligatoria: real (no 31/02), desde 2000 y no futura. */
 const isoDateField = (label: string) =>
   z
-    .string({ required_error: `${label} es obligatoria` })
+    .string({ error: `${label} es obligatoria` })
     .trim()
     .refine((value) => value.length > 0, `${label} es obligatoria`)
     .refine(isRealISODate, `${label} no es una fecha válida`)
@@ -48,7 +48,7 @@ const optionalIsoDateField = (label: string) =>
 /** N° de factura / control: mayúsculas, sin espacios sobrantes, longitud y caracteres válidos. */
 const documentNumberField = (label: string) =>
   z
-    .string({ required_error: `${label} es obligatorio` })
+    .string({ error: `${label} es obligatorio` })
     .transform((value) => normalizeKey(value ?? ''))
     .refine((value) => value.length > 0, `${label} es obligatorio`)
     .refine((value) => value.length <= 50, `${label} no puede superar 50 caracteres`)
@@ -59,7 +59,7 @@ const documentNumberField = (label: string) =>
 
 const partyNameField = (label: string) =>
   z
-    .string({ required_error: `${label} es obligatorio` })
+    .string({ error: `${label} es obligatorio` })
     .transform((value) => normalizeName(value ?? ''))
     .refine((value) => value.length >= 2, `${label} debe tener al menos 2 caracteres`)
     .refine((value) => value.length <= 150, `${label} no puede superar 150 caracteres`)
@@ -79,14 +79,14 @@ const optionalPartyNameField = (label: string) =>
 
 const amountField = (label: string) =>
   z
-    .coerce.number({ invalid_type_error: `${label} debe ser un número` })
+    .coerce.number({ error: `${label} debe ser un número` })
     .finite(`${label} no es un número válido`)
     .min(0, `${label} no puede ser negativa`)
     .max(MAX_AMOUNT, `${label} supera el monto máximo permitido`);
 
 /** 0 o vacío = "usar la tasa BCV de la fecha"; negativo o absurdo = error. */
 const exchangeRateField = z
-  .coerce.number({ invalid_type_error: 'La tasa de cambio debe ser un número' })
+  .coerce.number({ error: 'La tasa de cambio debe ser un número' })
   .finite('La tasa de cambio no es válida')
   .min(0, 'La tasa de cambio no puede ser negativa')
   .max(MAX_EXCHANGE_RATE, 'La tasa de cambio supera el máximo permitido')
@@ -142,7 +142,7 @@ export const invoiceUpdateSchema = z
   .object({
     ...baseInvoiceFields,
     iva_rate: z.coerce
-      .number({ invalid_type_error: 'El IVA debe ser un número' })
+      .number({ error: 'El IVA debe ser un número' })
       .finite('El IVA no es válido')
       .min(0, 'El IVA no puede ser negativo')
       .max(100, 'El IVA no puede superar 100%')
@@ -157,7 +157,7 @@ export const supplierSchema = z.object({
 
 export const settingsUpdateSchema = z.object({
   iva_rate: z.coerce
-    .number({ invalid_type_error: 'El IVA debe ser un número' })
+    .number({ error: 'El IVA debe ser un número' })
     .finite('El IVA no es válido')
     .min(0, 'El IVA no puede ser negativo')
     .max(100, 'El IVA no puede superar 100%'),
