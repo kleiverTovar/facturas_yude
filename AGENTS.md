@@ -153,7 +153,7 @@ Prueba hecha desde el ZIP real: se descomprimió en una carpeta local nueva
 
 ### Decisiones tomadas
 - **Entrega:** instalador **NSIS por usuario** (`release/Yude-Facturas-Setup-<versión>.exe`). Se elimina el ZIP como formato principal. El instalador crea accesos directos y no pide administrador.
-- **Actualizaciones:** `electron-updater` contra **GitHub Releases** del repo `kleiverTovar/YUDE_FACTURAS` (público).
+- **Actualizaciones:** `electron-updater` consulta GitHub Releases en `kleiverTovar/YUDE_FACTURAS_RELEASES` (público); el código fuente vive en `kleiverTovar/YUDE_FACTURAS` (privado).
 - **Versión de esta entrega:** `0.2.0`.
 - **Duplicado:** una factura es duplicada cuando coinciden **RIF del proveedor + N° de factura + N° de control** (normalizados a mayúsculas y sin espacios sobrantes).
 - **Fechas:** se rechazan fechas de registro/emisión futuras y fechas inexistentes (ej. 31/02).
@@ -207,20 +207,23 @@ Flujo:
 5. IPC: `yude:get-version`, `yude:check-updates`, `yude:install-update`, evento `yude:update-status`.
 6. Los datos en `%APPDATA%\Yude Facturas` **no se tocan** en una actualización.
 
-Publicación:
+Publicación: `GH_TOKEN` solo se configura en el entorno de desarrollo y debe tener permiso
+`Contents: Read and write` en el repositorio público `YUDE_FACTURAS_RELEASES`. Nunca incluir
+ese token en el código ni en el instalador.
 ```bash
-set GH_TOKEN=ghp_token_con_permiso_repo
 pnpm electron:publish
 ```
 Genera `release/Yude-Facturas-Setup-<versión>.exe`, `latest.yml`, `.blockmap` y crea el release `v<versión>`.
-El repo debe ser **público**; si no hay releases publicados el actualizador registra "No published versions on GitHub" y la app sigue funcionando.
+El repositorio de Releases debe ser **público** para que las instalaciones descarguen sin credenciales;
+el repositorio del código fuente puede ser privado. Si no hay releases publicados, el actualizador
+registra "No published versions on GitHub" y la app sigue funcionando.
 
 ### Empaquetado NSIS
 - `package.json`: `win.target = nsis` (x64), `nsis.oneClick = false`, `perMachine = false`, accesos directos, `deleteAppDataOnUninstall = false`.
 - `files` incluye `electron/preload.cjs` y `electron/updater.cjs`.
 - `extraResources` sigue llevando `server/` (bundle) y `client/`.
 - `electron-builder` incluye automáticamente `node_modules` de producción (`electron-updater` y sus dependencias) dentro de `app.asar`, y genera `resources/app-update.yml` desde la sección `publish`.
-- Verificado: `app.asar` contiene `node_modules/electron-updater`, `builder-util-runtime`, etc.; `app-update.yml` apunta a `kleiverTovar/YUDE_FACTURAS`.
+- Verificado: `app.asar` contiene `node_modules/electron-updater`, `builder-util-runtime`, etc.; `app-update.yml` debe apuntar a `kleiverTovar/YUDE_FACTURAS_RELEASES`.
 
 ### Pruebas realizadas (2026-12-20)
 - API (28/28): duplicado exacto y normalizado → 409 con `existing`; RIF+factura con distinto control → 201; RIF+control con distinta factura → 201; editar a duplicado → 409; fechas futuras/inexistentes → 400; montos y tasa inválidos → 400; búsqueda con `%` literal; JSON inválido; 404 API; proveedor duplicado; export inválido; export xlsx; delete.

@@ -2,7 +2,7 @@
 
 ## ¿Qué se entrega?
 
-`release/Yude-Facturas-Setup-0.2.0.exe` — **instalador para Windows** (NSIS, por usuario).
+`release/Yude-Facturas-Setup-0.2.1.exe` — **instalador para Windows** (NSIS, por usuario).
 
 - Se ejecuta **una sola vez** en cada PC.
 - Crea el acceso directo en el Escritorio y en el menú Inicio.
@@ -14,7 +14,7 @@
 
 ## Cómo instalarlo en otra PC
 
-1. Copia `Yude-Facturas-Setup-0.2.0.exe` por el medio que prefieras
+1. Copia `Yude-Facturas-Setup-0.2.1.exe` por el medio que prefieras
    (Google Drive, OneDrive, WhatsApp, USB…).
 2. Doble clic en el instalador.
 3. Si Windows muestra SmartScreen ("Windows protegió tu PC"):
@@ -42,7 +42,7 @@ Por eso **actualizar la app nunca borra las facturas**.
 La app usa `electron-updater` con GitHub Releases del repositorio:
 
 ```
-https://github.com/kleiverTovar/YUDE_FACTURAS
+https://github.com/kleiverTovar/YUDE_FACTURAS_RELEASES
 ```
 
 Comportamiento:
@@ -58,24 +58,46 @@ Comportamiento:
 Requisitos: **internet** para buscar y descargar la actualización. Sin internet la app
 funciona igual, solo no puede actualizarse.
 
-> El repositorio debe ser **público** para que las PCs puedan descargar las actualizaciones
-> sin credenciales. Si algún día se vuelve privado, el actualizador dejará de funcionar
-> en las PCs de los usuarios.
+El código fuente se mantiene en `kleiverTovar/YUDE_FACTURAS` (privado). Los instaladores
+y metadatos de actualización se publican en `kleiverTovar/YUDE_FACTURAS_RELEASES` (público).
+La app solo consulta el repositorio público de Releases; no contiene ni necesita un token
+de GitHub. Cualquiera que encuentre ese repositorio público podrá descargar sus instaladores.
+
+### Primera instalación con el nuevo repositorio de Releases
+
+Las instalaciones anteriores a `0.2.1` tienen configurado el feed del repositorio antiguo.
+Como ese repositorio ahora es privado, no pueden descubrir por sí solas el nuevo feed público.
+Hay que instalar `Yude-Facturas-Setup-0.2.1.exe` manualmente una vez en cada PC. Después,
+esa versión ya consulta `YUDE_FACTURAS_RELEASES` y podrá recibir futuras actualizaciones
+automáticamente. La base local de facturas se conserva durante esta instalación.
 
 ## Cómo publicar una versión nueva (para el desarrollador)
 
-### 1. Subir el número de versión
+### 1. Preparar la versión
 
-Edita `package.json` y cambia `"version"`, por ejemplo de `0.2.0` a `0.2.1`.
-La versión del instalador y la que compara el actualizador salen de ese campo.
+Para la primera publicación en el nuevo repositorio, usa la versión `0.2.1` actual. Para
+las siguientes entregas, incrementa la versión en `package.json`, `server/package.json` y
+`client/package.json`. Los tres manifiestos deben tener el mismo número; por ejemplo,
+cambia `0.2.1` a `0.2.2`. La versión del instalador y la que compara el actualizador salen
+del manifiesto raíz.
 
 ### 2. Compilar y publicar en GitHub Releases
 
-```bash
-# Token de GitHub con permiso "repo" (solo la primera vez en la sesión)
-set GH_TOKEN=ghp_tu_token_personal
+1. Crea un fine-grained personal access token de GitHub limitado al repositorio público
+   `YUDE_FACTURAS_RELEASES`, con permiso **Contents: Read and write**. Se usa solo en la PC
+   de desarrollo para publicar; nunca lo escribas en archivos del proyecto ni lo incluyas
+   en la app.
+2. En PowerShell, solicita el token sin mostrarlo, publícalo y quítalo al terminar:
 
-pnpm electron:publish
+```powershell
+$secureToken = Read-Host "Token de publicación" -AsSecureString
+$env:GH_TOKEN = [System.Net.NetworkCredential]::new("", $secureToken).Password
+try {
+  pnpm electron:publish
+} finally {
+  Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
+  Remove-Variable secureToken
+}
 ```
 
 `electron:publish` hace todo:
@@ -83,7 +105,8 @@ pnpm electron:publish
 1. Compila servidor y cliente.
 2. Bundlea el servidor con esbuild.
 3. Genera el instalador NSIS en `release/`.
-4. Crea/actualiza el **Release** en GitHub con la etiqueta `v0.2.1`.
+4. Crea/actualiza el **Release** en `YUDE_FACTURAS_RELEASES` con la etiqueta de la versión,
+   por ejemplo `v0.2.1` para la primera publicación o `v0.2.2` para la siguiente.
 5. Sube el instalador, `latest.yml` y el archivo `.blockmap`.
 
 En unos minutos las PCs con la app abierta verán el aviso de actualización.
@@ -98,11 +121,11 @@ pnpm electron:build
 
 Luego, en GitHub → **Releases → Draft a new release**:
 
-- Etiqueta: `v0.2.1` (debe coincidir con la versión de `package.json`).
+- Etiqueta: `v<versión>` (debe coincidir con la versión de los manifiestos).
 - Adjunta estos archivos de `release/`:
-  - `Yude-Facturas-Setup-0.2.1.exe`
+  - `Yude-Facturas-Setup-<versión>.exe`
   - `latest.yml`
-  - `Yude-Facturas-Setup-0.2.1.exe.blockmap`
+  - `Yude-Facturas-Setup-<versión>.exe.blockmap`
 - Publica el release (no lo dejes en borrador).
 
 ### 4. Probar la actualización
