@@ -1,0 +1,91 @@
+================================================================
+  YUDE FACTURAS - PAQUETE DE TRANSFERENCIA
+================================================================
+
+QUE HAY EN ESTE PAQUETE
+-----------------------
+  release/Yude-Facturas-Setup-0.2.0.exe  <- EL INSTALADOR (Windows)
+  release/latest.yml                     <- manifiesto de actualizaciones
+  client/  server/  electron/            <- codigo fuente
+  scripts/                               <- scripts de build
+  AGENTS.md  DISTRIBUCION.md             <- documentacion
+
+QUE NO HAY (a proposito)
+------------------------
+  - Ninguna base de datos (se verifica automaticamente al crear el paquete)
+  - node_modules/  -> se reinstala con "pnpm install"
+  - build/ y release/win-unpacked/ -> se regeneran con "pnpm electron:build"
+
+  Motivo: son cientos de MB que se regeneran solos, y la base de
+  datos de desarrollo no debe viajar a otro equipo.
+
+
+================================================================
+  CASO 1: SOLO USAR EL PROGRAMA (la otra persona)
+================================================================
+
+  1. Copia "release\Yude-Facturas-Setup-0.2.0.exe" al disco local
+     (por ejemplo al Escritorio).
+  2. Doble clic en el instalador.
+  3. Si Windows dice "Windows protegio tu PC":
+         click en "Mas informacion" -> "Ejecutar de todas formas"
+  4. Sigue el asistente. Al terminar se abre la app y queda el
+     acceso directo en el Escritorio.
+  5. Listo. No requiere Node.js ni instalar nada mas.
+
+  ACTUALIZACIONES AUTOMATICAS:
+  La app revisa sola si hay versiones nuevas (al abrir y cada 4 horas).
+  Tambien se puede revisar a mano en:
+         Configuracion -> Version y actualizaciones
+  Cuando hay una version nueva, pregunta si descargarla y la instala
+  al reiniciar. Las facturas guardadas NO se pierden.
+
+  Requisitos: Windows 10/11 64 bits, internet para la tasa BCV y
+  para las actualizaciones.
+
+  IMPORTANTE: no copies el .exe de la carpeta de instalacion a otro
+  lado. Para mover la app a otra PC usa el instalador.
+
+
+================================================================
+  CASO 2: SEGUIR PROGRAMANDO EN EL OTRO EQUIPO
+================================================================
+
+  En el equipo nuevo, abre la carpeta y ejecuta:
+
+      pnpm install
+      pnpm electron:dev      <- abre la app para trabajar
+      pnpm electron:build    <- genera el instalador de nuevo
+
+  Para publicar una version nueva en GitHub Releases:
+
+      set GH_TOKEN=ghp_token_con_permiso_repo
+      pnpm electron:publish
+
+  Si pnpm no esta instalado:
+      npm install -g pnpm
+
+  Requisitos del equipo nuevo:
+      - Node.js 22 o superior (node:sqlite lo necesita)
+      - pnpm
+
+
+================================================================
+  DATOS DEL PROGRAMA EN CADA EQUIPO
+================================================================
+
+  El programa NO guarda los datos junto al .exe.
+  Cada equipo crea su propia base de datos en:
+
+      C:\Users\<USUARIO>\AppData\Roaming\Yude Facturas\data\facturas.db
+
+  Registro de errores:
+      C:\Users\<USUARIO>\AppData\Roaming\Yude Facturas\logs\app.log
+
+  Para respaldar los datos de un equipo a otro, con la app CERRADA,
+  copia la carpeta completa:
+      C:\Users\<USUARIO>\AppData\Roaming\Yude Facturas\data
+
+  Ojo: la base de datos del modo desarrollo (pnpm dev / pnpm start)
+  esta en la carpeta server/data/ del proyecto y NO se copio aqui.
+================================================================
