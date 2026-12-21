@@ -140,9 +140,53 @@ Prueba hecha desde el ZIP real: se descomprimió en una carpeta local nueva
 - En el equipo destino: si solo se va a USAR → copiar y descomprimir el ZIP. Si se va a SEGUIR PROGRAMANDO → `pnpm install` + `pnpm electron:dev`.
 - Requisitos del equipo destino para trabajar: Node.js 22+ (usa `node:sqlite`) y pnpm.
 
+### Sistema de actualizaciones (GitHub Releases)
+
+El repositorio vive en `https://github.com/kleiverTovar/facturas_yude.git` (privado).
+Cada versión se publica como **GitHub Release** con un ZIP adjunto
+(`Yude-Facturas-<version>-win-x64.zip`).
+
+**Cómo funciona la actualización desde la app:**
+1. Al iniciar, la app consulta `GET /repos/kleiverTovar/facturas_yude/releases/latest`.
+2. Si hay una versión nueva, aparece un botón **"Actualizar a vX.Y.Z"** en el sidebar.
+3. Al hacer clic, el proceso principal de Electron descarga el ZIP a `%TEMP%` y deja un
+   marcador (`yude-update-pending.txt`).
+4. Al cerrar la aplicación (`will-quit`), el main reemplaza los archivos de la carpeta
+   de la app por el contenido del ZIP.
+
+**Limitación conocida (Windows):** mientras la app está abierta, el `.exe` y algunas
+DLL de Electron están bloqueados y no se pueden sobrescribir. Se instalan los archivos
+que se puedan; el `.exe` se reemplaza en el próximo reinicio si el marcador persiste.
+Para una actualización 100% silenciosa del ejecutable, se recomienda usar
+`electron-updater` (oficial de electron-builder) o reemplazar manualmente el ZIP.
+
+**Repositorio privado:** para que la app pueda consultar releases sin token, el repo
+debe ser **público**. Si se mantiene privado, hay dos opciones:
+- Hacer el repo público (recomendado si el proyecto no es sensible).
+- O inyectar un Personal Access Token (PAT) con permiso `repo` en el proceso main
+  (`electron/main.cjs`, variable `GITHUB_TOKEN`) y autenticar las peticiones a
+  `api.github.com`.
+
+**Acceso del otro equipo al repositorio (privado):**
+- El dueño invita a la otra persona como **Collaborator** en GitHub
+  (Settings → Collaborators → Add people).
+- Esa persona necesita su **propia cuenta de GitHub** y acepta la invitación.
+- Luego clona: `git clone https://github.com/kleiverTovar/facturas_yude.git`
+  (se le pedirá usuario y contraseña/token de GitHub).
+- Para trabajar: `pnpm install` + `pnpm electron:dev`. Para generar el ZIP:
+  `pnpm electron:build`.
+
+**Flujo de trabajo al publicar una actualización:**
+1. Modificar código en el equipo de desarrollo.
+2. `git add -A && git commit -m "..." && git push origin main`.
+3. En GitHub, crear una nueva Release (tag `v0.1.1`, etc.) y adjuntar el ZIP
+   generado con `pnpm electron:build` (en `release/`).
+4. Los usuarios ven el botón de actualización en la app y pueden descargarlo.
+
+
 ### Cosas a tener en cuenta al trabajar
 - **El input de montos es tipo POS/cajero**: los dígitos entran de derecha a izquierda. Para escribir Bs. 250 hay que digitar `25000` (centavos). `parseAmountInput` espera formato es-VE ("1.234,56").
 - **`Yude Facturas.exe` no funciona suelto:** necesita las carpetas `resources/` y `locales/` que están a su lado. Para mover la app hay que copiar/descomprimir la carpeta completa.
 - **Para probar la app empaquetada** hay que descomprimir el ZIP en una carpeta local y lanzar el `.exe` de ahí. El script de prueba debe cerrar la ventana con `CloseMainWindow` (no `taskkill`), esperar a que mueran los procesos `Yude*` y comprobar que el puerto quedó libre.
 - **`pnpm electron:build` tarda unos minutos** (electron-builder descarga/verifica Electron y comprime ~313 MB a ZIP).
-
+- **Validaciones:** el servidor rechaza con `409` facturas duplicadas (mismo RIF + N° factura + fecha de emisión) tanto al crear como al editar. El cliente muestra el error en un toast.

@@ -123,3 +123,57 @@ todas formas" de forma silenciosa. Las opciones son:
 - **Distribución por contactos conocidos**: el aviso es aceptable (un clic extra).
 - **Distribución comercial**: comprar un certificado de firma de código (Code Signing,
   ~$70–400/año) y configurarlo en `electron-builder` con la sección `win.certificateFile`.
+
+---
+
+## Actualizaciones de la aplicación
+
+El código fuente está en GitHub (privado):
+https://github.com/kleiverTovar/facturas_yude
+
+Cada vez que se publica una nueva versión, se crea un **Release** en GitHub con el
+ZIP adjunto (`Yude-Facturas-<version>-win-x64.zip`).
+
+### Actualizar desde la aplicación (recomendado)
+
+1. Al abrir la app, se consulta automáticamente si hay una versión nueva en GitHub.
+2. Si hay actualización, aparece un botón **"Actualizar a vX.Y.Z"** en el menú lateral.
+3. Al hacer clic, la app descarga el ZIP silenciosamente en segundo plano.
+4. Al cerrar la aplicación, se instala la actualización sobre los archivos existentes.
+
+> **Repositorio privado:** para que la app pueda consultar los releases sin un token,
+> el repositorio debe ser **público**. Si lo mantienes privado, debes inyectar un
+> Personal Access Token (PAT) de GitHub en el proceso principal o hacer el repo
+> público.
+
+### Cómo publicar una actualización (desarrollador)
+
+1. Modifica el código y comprueba que todo funcione (`pnpm electron:dev`).
+2. Sube los cambios:
+   ```bash
+   git add -A
+   git commit -m "descripción de la mejora"
+   git push origin main
+   ```
+3. Genera el ZIP: `pnpm electron:build` → crea `release/Yude-Facturas-<version>-win-x64.zip`.
+4. En GitHub, ve a **Releases → Create a new release**, etiqueta `v0.1.1`, etc., y
+   adjunta el ZIP generado.
+5. Los usuarios verán el botón de actualización al abrir la app.
+
+### Acceso del otro equipo al repositorio (privado)
+
+Como el repositorio es privado, la otra persona necesita acceso:
+
+1. En GitHub, ve a **Settings → Collaborators → Add people** e invita a la persona
+   por su usuario de GitHub (necesita su propia cuenta gratuita).
+2. Ella acepta la invitación y clona:
+   ```bash
+   git clone https://github.com/kleiverTovar/facturas_yude.git
+   ```
+3. Para trabajar: `pnpm install` y `pnpm electron:dev`.
+4. Para generar el ZIP de distribución: `pnpm electron:build`.
+
+Si no quieres crear una cuenta de GitHub para la otra persona, la alternativa es
+entregarle directamente el ZIP generado en `release/` (no necesita código fuente
+para solo usar la aplicación).
+
