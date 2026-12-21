@@ -73,6 +73,16 @@ export interface Settings {
   updated_at: string | null;
 }
 
+export interface UpdateInfo {
+  available: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  latestUrl: string | null;
+  releasedAt: string | null;
+  notes: string | null;
+  downloadSizeBytes?: number;
+}
+
 export interface ExchangeRateInfo {
   rate: number;
   date: string | null;

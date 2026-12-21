@@ -1,7 +1,6 @@
 import { Percent, Save } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { formatDateTime, formatMoney, roundMoney } from '../lib/format';
-import { UpdateChecker } from './UpdateChecker';
 
 interface SettingsViewProps {
   ivaRate: number;
@@ -138,8 +137,6 @@ export function SettingsView({ ivaRate, updatedAt, onSaveIvaRate }: SettingsView
           </button>
         </div>
       </form>
-
-      <UpdateChecker />
     </div>
   );
 }

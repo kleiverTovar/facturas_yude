@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { escapeLike } from '../lib/text.js';
 import { supplierSchema } from '../schemas.js';
 
 export const suppliersRouter = Router();
@@ -18,11 +17,11 @@ suppliersRouter.get('/', (req, res) => {
 
   let rows: SupplierRow[];
   if (search) {
-    const like = `%${escapeLike(search)}%`;
+    const like = `%${search}%`;
     rows = db
       .prepare(`
         SELECT * FROM suppliers
-        WHERE rif LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\'
+        WHERE rif LIKE ? OR name LIKE ?
         ORDER BY name ASC
       `)
       .all(like, like) as unknown as SupplierRow[];
@@ -46,21 +45,12 @@ suppliersRouter.post('/', (req, res) => {
   const normalizedRif = parsed.data.rif.toUpperCase();
   const now = new Date().toISOString();
 
-  const existing = db
-    .prepare(`SELECT * FROM suppliers WHERE rif = ?`)
-    .get(normalizedRif) as SupplierRow | undefined;
-  if (existing) {
-    res.status(409).json({
-      error: `Ya existe un proveedor con el RIF ${normalizedRif} (${existing.name}).`,
-      code: 'DUPLICATE_SUPPLIER',
-      existing,
-    });
-    return;
-  }
-
   db.prepare(`
     INSERT INTO suppliers (rif, name, created_at, updated_at)
     VALUES (?, ?, ?, ?)
+    ON CONFLICT(rif) DO UPDATE SET
+      name = excluded.name,
+      updated_at = excluded.updated_at
   `).run(normalizedRif, parsed.data.name, now, now);
 
   const supplier = db

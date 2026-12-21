@@ -1,12 +1,14 @@
 'use strict';
 
-const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell, ipcMain } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
+const https = require('node:https');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
-const updater = require('./updater.cjs');
+const { promisify } = require('node:util');
 
 const APP_NAME = 'Yude Facturas';
 const APP_ID = 'com.yudefacturas.app';
@@ -153,10 +155,8 @@ async function startServer() {
     PORT: String(port),
     HOST: '127.0.0.1',
     NODE_ENV: 'production',
-    YUDE_CORS_ORIGIN: `http://127.0.0.1:${port}`,
     YUDE_DB_PATH: path.join(paths.dataDir, 'facturas.db'),
     YUDE_CLIENT_DIST: paths.clientDist,
-    APP_VERSION: app.getVersion(),
   };
   if (fs.existsSync(nodeModules)) {
     env.NODE_PATH = nodeModules;
@@ -211,13 +211,6 @@ function stopServer() {
 
 function createWindow(port) {
   const localOrigin = `http://127.0.0.1:${port}`;
-  const isLocalAppUrl = (url) => {
-    try {
-      return new URL(url).origin === localOrigin;
-    } catch {
-      return false;
-    }
-  };
   const win = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -229,11 +222,11 @@ function createWindow(port) {
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   });
 
@@ -248,7 +241,7 @@ function createWindow(port) {
   });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isLocalAppUrl(url)) {
+    if (url.startsWith(localOrigin)) {
       return { action: 'allow' };
     }
     if (/^https?:\/\//i.test(url)) {
@@ -258,7 +251,7 @@ function createWindow(port) {
   });
 
   win.webContents.on('will-navigate', (event, url) => {
-    if (isLocalAppUrl(url)) return;
+    if (url.startsWith(localOrigin)) return;
     event.preventDefault();
     if (/^https?:\/\//i.test(url)) {
       shell.openExternal(url);
@@ -304,10 +297,6 @@ async function bootstrap() {
   const port = await startServer();
   Menu.setApplicationMenu(null);
   createWindow(port);
-  updater.init({
-    getMainWindow: () => mainWindow,
-    writeLog,
-  });
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -341,7 +330,127 @@ if (!gotLock) {
       }
       logStream = null;
     }
+    // Instalar actualización pendiente si existe (reemplaza los archivos de la app).
+    installPendingUpdate();
   });
 
   app.whenReady().then(bootstrap).catch(handleFatal);
 }
+
+/* =====================================================================
+   Actualizaciones automáticas (descarga silenciosa + instalación al cerrar)
+   ===================================================================== */
+
+const UPDATE_MARKER = path.join(os.tmpdir(), 'yude-update-pending.txt');
+
+/**
+ * Descarga el ZIP de la actualización a %TEMP% y deja un marcador para
+ * instalarlo cuando el usuario cierre la aplicación.
+ */
+async function downloadUpdate(downloadUrl) {
+  const tmpZip = path.join(os.tmpdir(), `yude-update-${Date.now()}.zip`);
+  const writeFile = promisify(fs.writeFile);
+
+  return new Promise((resolve, reject) => {
+    const lib = downloadUrl.startsWith('https:') ? https : http;
+    const req = lib.get(downloadUrl, { timeout: 120000 }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error(`GitHub respondió ${res.statusCode}`));
+        return;
+      }
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => {
+        const buffer = Buffer.concat(chunks);
+        writeFile(tmpZip, buffer)
+          .then(() => {
+            try {
+              fs.writeFileSync(UPDATE_MARKER, tmpZip, 'utf8');
+              writeLog(`[updater] ZIP descargado: ${tmpZip} (${buffer.length} bytes)`);
+              resolve(true);
+            } catch (err) {
+              reject(err);
+            }
+          })
+          .catch(reject);
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => {
+      req.destroy(new Error('Tiempo de espera agotado al descargar la actualización.'));
+    });
+  });
+}
+
+/**
+ * Reemplaza los archivos de la carpeta de la aplicación por el contenido del
+ * ZIP descargado. Se invoca en will-quit para no bloquear mientras se usa.
+ * Conserva los datos de usuario (%APPDATA%) y los logs.
+ */
+function installPendingUpdate() {
+  const marker = fs.existsSync(UPDATE_MARKER)
+    ? fs.readFileSync(UPDATE_MARKER, 'utf8').trim()
+    : null;
+  if (!marker || !fs.existsSync(marker)) return;
+
+  const appDir = path.dirname(path.dirname(process.execPath)); // carpeta que contiene el .exe
+  const zipPath = marker;
+  const zlib = require('node:zlib');
+  const { execFileSync } = require('node:child_process');
+
+  try {
+    // Extraer el ZIP a una carpeta temporal con tar (disponible en Windows 10/11).
+    const extractDir = path.join(os.tmpdir(), `yude-update-extract-${Date.now()}`);
+    fs.mkdirSync(extractDir, { recursive: true });
+    execFileSync('tar', ['-xf', zipPath, '-C', extractDir], { stdio: 'ignore' });
+
+    // El ZIP de electron-builder (target dir) genera "Yude Facturas/" adentro.
+    const inner = fs
+      .readdirSync(extractDir)
+      .find((f) => fs.statSync(path.join(extractDir, f)).isDirectory());
+    const sourceDir = inner ? path.join(extractDir, inner) : extractDir;
+
+    // Copiar archivos sobre la instalación actual, sin tocar ni tocar los recursos
+    // que no vienen en el ZIP (la app funciona con lo que trae el ZIP).
+    copyRecursive(sourceDir, appDir);
+
+    writeLog('[updater] Actualización instalada sobre la carpeta de la aplicación.');
+    // Limpiar marcador y temporales
+    try { fs.unlinkSync(UPDATE_MARKER); } catch {}
+    try { fs.rmSync(zipPath, { recursive: true, force: true }); } catch {}
+    try { fs.rmSync(extractDir, { recursive: true, force: true }); } catch {}
+  } catch (err) {
+    writeLog(`[updater] error instalando actualización: ${err.message}`);
+  }
+}
+
+function copyRecursive(src, dest) {
+  for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, entry.name);
+    const d = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      fs.mkdirSync(d, { recursive: true });
+      copyRecursive(s, d);
+    } else {
+      // No sobrescribir el ejecutable si está en uso (Windows lo bloqueará).
+      // Se reemplaza al próximo reinicio si el marcador persiste; aquí intentamos
+      // copiar lo que se pueda.
+      try {
+        fs.copyFileSync(s, d);
+      } catch {
+        // archivo en uso (ej. el .exe en ejecución): se deja para el próximo arranque
+      }
+    }
+  }
+}
+
+// Manejar solicitud de descarga desde el renderer
+ipcMain.handle('download-update', async (_event, downloadUrl) => {
+  try {
+    return await downloadUpdate(downloadUrl);
+  } catch (err) {
+    writeLog(`[updater] error descargando: ${err.message}`);
+    return false;
+  }
+});

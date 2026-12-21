@@ -1,7 +1,5 @@
 import { Router } from 'express';
-import { db, getIvaRate, isDuplicateInvoiceError, roundMoney } from '../db.js';
-import { isRealISODate } from '../lib/dates.js';
-import { escapeLike, normalizeKey } from '../lib/text.js';
+import { db, getIvaRate, roundMoney } from '../db.js';
 import { invoiceCreateSchema, invoiceUpdateSchema } from '../schemas.js';
 import { getBcvExchangeRateByDate } from '../services/bcv.js';
 
@@ -27,58 +25,6 @@ interface InvoiceRow {
   converted_total: number;
   created_at: string;
   updated_at: string;
-}
-
-interface DuplicateMatch {
-  id: number;
-  date: string;
-  issue_date: string;
-  supplier_rif: string;
-  supplier_name: string;
-  invoice_number: string;
-  control_number: string;
-  total_amount: number;
-}
-
-/**
- * Busca una factura ya registrada con la misma clave (RIF + N° factura + N° control).
- * Se usa antes de insertar/editar para responder 409 con los datos de la existente.
- */
-function findDuplicateInvoice(params: {
-  supplierRif: string;
-  invoiceNumber: string;
-  controlNumber: string;
-  excludeId?: number;
-}): DuplicateMatch | null {
-  const row = db
-    .prepare(`
-      SELECT id, date, issue_date, supplier_rif, supplier_name, invoice_number,
-             control_number, total_amount
-      FROM invoices
-      WHERE supplier_rif = ?
-        AND invoice_number = ?
-        AND control_number = ?
-        AND id <> ?
-      LIMIT 1
-    `)
-    .get(
-      params.supplierRif,
-      params.invoiceNumber,
-      params.controlNumber,
-      params.excludeId ?? 0,
-    ) as DuplicateMatch | undefined;
-  return row ?? null;
-}
-
-function duplicateResponse(res: import('express').Response, existing: DuplicateMatch): void {
-  const fecha = existing.issue_date || existing.date;
-  res.status(409).json({
-    error:
-      `Ya existe una factura con el mismo RIF, N° de factura y N° de control ` +
-      `(factura #${existing.id}, registrada el ${formatIsoToLatam(fecha)}).`,
-    code: 'DUPLICATE_INVOICE',
-    existing,
-  });
 }
 
 function upsertSupplier(rif: string, name: string, now: string): void {
@@ -139,13 +85,13 @@ invoicesRouter.get('/', (req, res) => {
 
   if (search) {
     conditions.push(`(
-      invoice_number LIKE ? ESCAPE '\\' OR
-      control_number LIKE ? ESCAPE '\\' OR
-      supplier_rif LIKE ? ESCAPE '\\' OR
-      supplier_name LIKE ? ESCAPE '\\' OR
-      client_name LIKE ? ESCAPE '\\'
+      invoice_number LIKE ? OR
+      control_number LIKE ? OR
+      supplier_rif LIKE ? OR
+      supplier_name LIKE ? OR
+      client_name LIKE ?
     )`);
-    const like = `%${escapeLike(search)}%`;
+    const like = `%${search}%`;
     params.push(like, like, like, like, like);
   }
 
@@ -228,10 +174,6 @@ invoicesRouter.get('/export', async (req, res) => {
     const [yearStr, monthStr] = month.split('-');
     const year = Number(yearStr);
     const monthNum = Number(monthStr);
-    if (!isRealISODate(`${month}-01`)) {
-      res.status(400).json({ error: 'Selecciona un mes válido (YYYY-MM).' });
-      return;
-    }
     const lastDay = new Date(year, monthNum, 0).getDate();
     fromDate = `${month}-01`;
     toDate = `${month}-${String(lastDay).padStart(2, '0')}`;
@@ -240,12 +182,7 @@ invoicesRouter.get('/export', async (req, res) => {
   } else {
     const from = typeof req.query.from === 'string' ? req.query.from.trim() : '';
     const to = typeof req.query.to === 'string' ? req.query.to.trim() : '';
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(from) ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(to) ||
-      !isRealISODate(from) ||
-      !isRealISODate(to)
-    ) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
       res.status(400).json({ error: 'Selecciona ambas fechas válidas (Desde y Hasta).' });
       return;
     }
@@ -474,19 +411,6 @@ invoicesRouter.post('/', async (req, res) => {
   }
 
   const data = parsed.data;
-  const invoiceNumber = normalizeKey(data.invoice_number);
-  const controlNumber = normalizeKey(data.control_number);
-
-  const duplicate = findDuplicateInvoice({
-    supplierRif: data.supplier_rif,
-    invoiceNumber,
-    controlNumber,
-  });
-  if (duplicate) {
-    duplicateResponse(res, duplicate);
-    return;
-  }
-
   const ivaRate = getIvaRate();
   let rateToSave = data.exchange_rate ?? 0;
   if (!rateToSave || rateToSave <= 0) {
@@ -508,9 +432,26 @@ invoicesRouter.post('/', async (req, res) => {
   const issueDate = data.issue_date?.trim() || data.date;
   const now = new Date().toISOString();
 
-  let result;
+  // --- Validación de duplicados: misma factura (RIF + número + fecha de emisión) ya existe ---
+  const duplicated = db
+    .prepare(
+      `SELECT id, invoice_number, issue_date, supplier_rif, supplier_name, total_amount
+       FROM invoices
+       WHERE supplier_rif = ? AND invoice_number = ? AND issue_date = ?`,
+    )
+    .get(normalizedRif, data.invoice_number.trim(), issueDate) as { id: number } | undefined;
+
+  if (duplicated) {
+    res.status(409).json({
+      error: 'Factura duplicada',
+      message: `Ya existe una factura con N° ${data.invoice_number} para el RIF ${normalizedRif} con fecha de emisión ${issueDate}.`,
+      duplicatedId: duplicated.id,
+    });
+    return;
+  }
+
   try {
-    result = db
+    const result = db
       .prepare(`
         INSERT INTO invoices (
           date, issue_date, supplier_rif, supplier_name, invoice_number, control_number,
@@ -524,8 +465,8 @@ invoicesRouter.post('/', async (req, res) => {
         issueDate,
         normalizedRif,
         data.supplier_name,
-        invoiceNumber,
-        controlNumber,
+        data.invoice_number,
+        data.control_number,
         clientName,
         'BS',
         data.amount_type,
@@ -539,35 +480,30 @@ invoicesRouter.post('/', async (req, res) => {
         now,
         now,
       );
+
+    if (data.save_supplier) {
+      upsertSupplier(normalizedRif, data.supplier_name, now);
+    }
+
+    const created = db
+      .prepare(`SELECT * FROM invoices WHERE id = ?`)
+      .get(Number(result.lastInsertRowid)) as unknown as InvoiceRow;
+
+    res.status(201).json({ invoice: created, supplierSaved: Boolean(data.save_supplier) });
   } catch (err) {
-    if (isDuplicateInvoiceError(err)) {
-      const existing = findDuplicateInvoice({
-        supplierRif: normalizedRif,
-        invoiceNumber,
-        controlNumber,
-      });
-      if (existing) {
-        duplicateResponse(res, existing);
-        return;
-      }
+    // Si la restricción UNIQUE de SQLite se dispara (condición de carrera o base existente),
+    // devolvemos 409 en vez de error 500.
+    if (err instanceof Error && /SQLITE_CONSTRAINT_UNIQUE|UNIQUE constraint/i.test(err.message)) {
       res.status(409).json({
-        error: 'Ya existe una factura con el mismo RIF, N° de factura y N° de control.',
-        code: 'DUPLICATE_INVOICE',
+        error: 'Factura duplicada',
+        message: 'Ya existe una factura con ese número para el mismo proveedor y fecha de emisión.',
       });
       return;
     }
-    throw err;
+    console.error('Error al crear factura:', err);
+    res.status(500).json({ error: 'No se pudo registrar la factura.' });
+    return;
   }
-
-  if (data.save_supplier) {
-    upsertSupplier(normalizedRif, data.supplier_name, now);
-  }
-
-  const created = db
-    .prepare(`SELECT * FROM invoices WHERE id = ?`)
-    .get(Number(result.lastInsertRowid)) as unknown as InvoiceRow;
-
-  res.status(201).json({ invoice: created, supplierSaved: Boolean(data.save_supplier) });
 });
 
 invoicesRouter.put('/:id', (req, res) => {
@@ -595,20 +531,6 @@ invoicesRouter.put('/:id', (req, res) => {
   }
 
   const data = parsed.data;
-  const invoiceNumber = normalizeKey(data.invoice_number);
-  const controlNumber = normalizeKey(data.control_number);
-
-  const duplicate = findDuplicateInvoice({
-    supplierRif: data.supplier_rif,
-    invoiceNumber,
-    controlNumber,
-    excludeId: id,
-  });
-  if (duplicate) {
-    duplicateResponse(res, duplicate);
-    return;
-  }
-
   const ivaRate = data.iva_rate ?? existing.iva_rate;
   const rateToSave =
     data.exchange_rate !== undefined && data.exchange_rate > 0
@@ -628,6 +550,23 @@ invoicesRouter.put('/:id', (req, res) => {
   const clientName = data.client_name?.trim() || data.supplier_name;
   const issueDate = data.issue_date?.trim() || existing.issue_date || data.date;
   const now = new Date().toISOString();
+
+  // --- Validación de duplicados al editar: no chocar con otra factura existente ---
+  const duplicated = db
+    .prepare(
+      `SELECT id FROM invoices
+       WHERE supplier_rif = ? AND invoice_number = ? AND issue_date = ? AND id != ?`,
+    )
+    .get(normalizedRif, data.invoice_number.trim(), issueDate, id) as { id: number } | undefined;
+
+  if (duplicated) {
+    res.status(409).json({
+      error: 'Factura duplicada',
+      message: `Ya existe otra factura con N° ${data.invoice_number} para el RIF ${normalizedRif} con fecha de emisión ${issueDate}.`,
+      duplicatedId: duplicated.id,
+    });
+    return;
+  }
 
   try {
     db.prepare(`
@@ -655,8 +594,8 @@ invoicesRouter.put('/:id', (req, res) => {
       issueDate,
       normalizedRif,
       data.supplier_name,
-      invoiceNumber,
-      controlNumber,
+      data.invoice_number,
+      data.control_number,
       clientName,
       'BS',
       data.amount_type,
@@ -670,33 +609,24 @@ invoicesRouter.put('/:id', (req, res) => {
       now,
       id,
     );
+
+    if (data.save_supplier) {
+      upsertSupplier(normalizedRif, data.supplier_name, now);
+    }
+
+    const updated = db.prepare(`SELECT * FROM invoices WHERE id = ?`).get(id) as unknown as InvoiceRow;
+    res.json({ invoice: updated, supplierSaved: Boolean(data.save_supplier) });
   } catch (err) {
-    if (isDuplicateInvoiceError(err)) {
-      const conflict = findDuplicateInvoice({
-        supplierRif: normalizedRif,
-        invoiceNumber,
-        controlNumber,
-        excludeId: id,
-      });
-      if (conflict) {
-        duplicateResponse(res, conflict);
-        return;
-      }
+    if (err instanceof Error && /SQLITE_CONSTRAINT_UNIQUE|UNIQUE constraint/i.test(err.message)) {
       res.status(409).json({
-        error: 'Ya existe una factura con el mismo RIF, N° de factura y N° de control.',
-        code: 'DUPLICATE_INVOICE',
+        error: 'Factura duplicada',
+        message: 'Ya existe una factura con ese número para el mismo proveedor y fecha de emisión.',
       });
       return;
     }
-    throw err;
+    console.error('Error al actualizar factura:', err);
+    res.status(500).json({ error: 'No se pudo actualizar la factura.' });
   }
-
-  if (data.save_supplier) {
-    upsertSupplier(normalizedRif, data.supplier_name, now);
-  }
-
-  const updated = db.prepare(`SELECT * FROM invoices WHERE id = ?`).get(id) as unknown as InvoiceRow;
-  res.json({ invoice: updated, supplierSaved: Boolean(data.save_supplier) });
 });
 
 invoicesRouter.delete('/:id', (req, res) => {

@@ -89,13 +89,7 @@ export function ExportExcelDropdown({ onSuccess, onError }: ExportExcelDropdownP
       setOpen(false);
       onSuccess(`Excel descargado: ${filename}`);
     } catch (err) {
-      onError(
-        err instanceof TypeError
-          ? 'No se pudo conectar con el servidor local para generar el Excel.'
-          : err instanceof Error
-            ? err.message
-            : 'Error al exportar Excel.',
-      );
+      onError(err instanceof Error ? err.message : 'Error al exportar Excel.');
     } finally {
       setDownloading(false);
     }

@@ -4,11 +4,10 @@
 
 QUE HAY EN ESTE PAQUETE
 -----------------------
-  release/Yude-Facturas-Setup-0.2.0.exe  <- EL INSTALADOR (Windows)
-  release/latest.yml                     <- manifiesto de actualizaciones
-  client/  server/  electron/            <- codigo fuente
-  scripts/                               <- scripts de build
-  AGENTS.md  DISTRIBUCION.md             <- documentacion
+  release/Yude-Facturas-0.1.0-win-x64.zip  <- EL PROGRAMA (ZIP)
+  client/  server/  electron/              <- codigo fuente
+  scripts/                                 <- scripts de build
+  AGENTS.md  DISTRIBUCION.md               <- documentacion
 
 QUE NO HAY (a proposito)
 ------------------------
@@ -16,7 +15,7 @@ QUE NO HAY (a proposito)
   - node_modules/  -> se reinstala con "pnpm install"
   - build/ y release/win-unpacked/ -> se regeneran con "pnpm electron:build"
 
-  Motivo: son cientos de MB que se regeneran solos, y la base de
+  Motivo: son ~1 GB de archivos que se regeneran solos, y la base de
   datos de desarrollo no debe viajar a otro equipo.
 
 
@@ -24,27 +23,22 @@ QUE NO HAY (a proposito)
   CASO 1: SOLO USAR EL PROGRAMA (la otra persona)
 ================================================================
 
-  1. Copia "release\Yude-Facturas-Setup-0.2.0.exe" al disco local
-     (por ejemplo al Escritorio).
-  2. Doble clic en el instalador.
-  3. Si Windows dice "Windows protegio tu PC":
+  1. Copia "release\Yude-Facturas-0.1.0-win-x64.zip" (~140 MB) al disco
+     local (por ejemplo al Escritorio). NO lo ejecutes desde el pendrive.
+  2. Descomprime el ZIP UNA sola vez. Se crea la carpeta:
+         Yude Facturas\
+  3. Entra a la carpeta y doble clic en:
+         Yude Facturas.exe
+  4. Si Windows dice "Windows protegio tu PC":
          click en "Mas informacion" -> "Ejecutar de todas formas"
-  4. Sigue el asistente. Al terminar se abre la app y queda el
-     acceso directo en el Escritorio.
-  5. Listo. No requiere Node.js ni instalar nada mas.
+  5. Listo. No requiere Node.js ni instalar nada.
+     Los siguientes arranques tardan 2-5 segundos.
 
-  ACTUALIZACIONES AUTOMATICAS:
-  La app revisa sola si hay versiones nuevas (al abrir y cada 4 horas).
-  Tambien se puede revisar a mano en:
-         Configuracion -> Version y actualizaciones
-  Cuando hay una version nueva, pregunta si descargarla y la instala
-  al reiniciar. Las facturas guardadas NO se pierden.
+  Requisitos: Windows 10/11 64 bits, ~350 MB libres, internet solo
+  para la tasa BCV del dia.
 
-  Requisitos: Windows 10/11 64 bits, internet para la tasa BCV y
-  para las actualizaciones.
-
-  IMPORTANTE: no copies el .exe de la carpeta de instalacion a otro
-  lado. Para mover la app a otra PC usa el instalador.
+  IMPORTANTE: no saques el .exe solo de la carpeta. Necesita las
+  carpetas resources/ y locales/ que estan junto a el.
 
 
 ================================================================
@@ -55,12 +49,7 @@ QUE NO HAY (a proposito)
 
       pnpm install
       pnpm electron:dev      <- abre la app para trabajar
-      pnpm electron:build    <- genera el instalador de nuevo
-
-  Para publicar una version nueva en GitHub Releases:
-
-      set GH_TOKEN=ghp_token_con_permiso_repo
-      pnpm electron:publish
+      pnpm electron:build    <- genera el ZIP de nuevo
 
   Si pnpm no esta instalado:
       npm install -g pnpm

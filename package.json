@@ -1,6 +1,6 @@
 {
   "name": "yude-facturas",
-  "version": "0.2.1",
+  "version": "0.1.0",
   "private": true,
   "description": "Sistema local y escalable de control y registro de facturas",
   "author": "Yude",
@@ -13,8 +13,7 @@
     "start": "pnpm --dir server start",
     "electron:dev": "pnpm build && electron .",
     "electron:stage": "pnpm build && node scripts/prepare-electron.cjs",
-    "electron:build": "pnpm build && node scripts/prepare-electron.cjs && electron-builder --win",
-    "electron:publish": "pnpm build && node scripts/prepare-electron.cjs && electron-builder --win --publish always",
+    "electron:build": "pnpm build && node scripts/prepare-electron.cjs && electron-builder --win && node scripts/package-zip.cjs",
     "electron:zip": "node scripts/package-zip.cjs",
     "bundle:server": "node scripts/bundle-server.cjs"
   },
@@ -40,8 +39,6 @@
     },
     "files": [
       "electron/main.cjs",
-      "electron/preload.cjs",
-      "electron/updater.cjs",
       "electron/build/icon.ico",
       "package.json"
     ],
@@ -59,43 +56,12 @@
       "icon": "electron/build/icon.ico",
       "target": [
         {
-          "target": "nsis",
+          "target": "dir",
           "arch": [
             "x64"
           ]
         }
-      ],
-      "artifactName": "Yude-Facturas-Setup-${version}.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowElevation": true,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Yude Facturas",
-      "deleteAppDataOnUninstall": false,
-      "runAfterFinish": true
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "kleiverTovar",
-        "repo": "YUDE_FACTURAS_RELEASES"
-      }
-    ]
-  },
-  "dependencies": {
-    "electron-updater": "^6.8.11"
-  },
-  "pnpm": {
-    "overrides": {
-      "semver@^7": "^7.8.6",
-      "tar": "^8.0.2",
-      "glob": "^14.0.6",
-      "app-builder-lib>minimatch": "^11.0.8",
-      "@electron/universal>minimatch": "^11.0.8"
+      ]
     }
   }
 }

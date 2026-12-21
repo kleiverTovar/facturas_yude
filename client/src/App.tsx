@@ -1,11 +1,12 @@
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { InvoiceModal } from './components/InvoiceModal';
 import { InvoicesView } from './components/InvoicesView';
 import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { SuppliersView } from './components/SuppliersView';
-import { api } from './lib/api';
+import { api, ApiError } from './lib/api';
+import { checkForUpdates, requestDownloadUpdate } from './lib/updater';
 import type {
   ActiveTab,
   ExchangeRateInfo,
@@ -15,6 +16,7 @@ import type {
   InvoiceSummary,
   Settings,
   Supplier,
+  UpdateInfo,
 } from './types';
 
 interface ToastState {
@@ -59,6 +61,10 @@ export default function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const updateCheckDoneRef = useRef(false);
 
   const showToast = useCallback((type: ToastState['type'], message: string) => {
     setToast({ type, message });
@@ -155,27 +161,38 @@ export default function App() {
   };
 
   const handleSubmitInvoice = async (payload: InvoicePayload, editingId: number | null) => {
-    const res =
-      editingId !== null
-        ? await api.updateInvoice(editingId, payload)
-        : await api.createInvoice(payload);
+    try {
+      const res =
+        editingId !== null
+          ? await api.updateInvoice(editingId, payload)
+          : await api.createInvoice(payload);
 
-    await Promise.all([loadInvoices(filters), res.supplierSaved ? loadSuppliersAndSettings() : null]);
+      await Promise.all([loadInvoices(filters), res.supplierSaved ? loadSuppliersAndSettings() : null]);
 
-    if (editingId !== null) {
-      showToast(
-        'success',
-        res.supplierSaved
-          ? 'Factura actualizada y proveedor guardado.'
-          : 'Factura actualizada correctamente.',
-      );
-    } else {
-      showToast(
-        'success',
-        res.supplierSaved
-          ? 'Factura registrada y proveedor guardado.'
-          : 'Factura registrada correctamente.',
-      );
+      if (editingId !== null) {
+        showToast(
+          'success',
+          res.supplierSaved
+            ? 'Factura actualizada y proveedor guardado.'
+            : 'Factura actualizada correctamente.',
+        );
+      } else {
+        showToast(
+          'success',
+          res.supplierSaved
+            ? 'Factura registrada y proveedor guardado.'
+            : 'Factura registrada correctamente.',
+        );
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.duplicated) {
+        showToast('error', err.message);
+      } else {
+        showToast(
+          'error',
+          err instanceof Error ? err.message : 'No se pudo guardar la factura.',
+        );
+      }
     }
   };
 
@@ -231,12 +248,78 @@ export default function App() {
     showToast('success', `IVA predeterminado actualizado a ${updated.iva_rate}%.`);
   };
 
+  const checkAppUpdates = useCallback(
+    async (silent = false) => {
+      if (updateCheckDoneRef.current && !silent) return;
+      setCheckingUpdate(true);
+      try {
+        const info = await checkForUpdates();
+        if (info.available && info.latestUrl) {
+          setUpdateInfo(info);
+          if (!silent) {
+            showToast(
+              'success',
+              `Nueva versión disponible v${info.latestVersion}. Haz clic en "Actualizar" para descargarla.`,
+            );
+          }
+        } else if (!silent) {
+          showToast('success', 'Ya tienes la versión más reciente.');
+        }
+      } catch (err) {
+        if (!silent) {
+          showToast(
+            'error',
+            err instanceof Error ? err.message : 'No se pudo buscar actualizaciones.',
+          );
+        }
+      } finally {
+        setCheckingUpdate(false);
+        updateCheckDoneRef.current = true;
+      }
+    },
+    [showToast],
+  );
+
+  const installUpdate = async () => {
+    if (!updateInfo?.latestUrl) return;
+    setInstallingUpdate(true);
+    try {
+      // Solicitar al proceso principal de Electron que descargue el ZIP.
+      const success = await requestDownloadUpdate(updateInfo.latestUrl);
+      if (success) {
+        showToast(
+          'success',
+          'Actualización descargada. Cierra la aplicación para instalarla.',
+        );
+        setUpdateInfo(null);
+      } else {
+        showToast('error', 'No se pudo descargar la actualización.');
+      }
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error ? err.message : 'Error al descargar la actualización.',
+      );
+    } finally {
+      setInstallingUpdate(false);
+    }
+  };
+
+  useEffect(() => {
+    checkAppUpdates(false);
+  }, [checkAppUpdates]);
+
   return (
     <div className="min-h-screen bg-slate-50">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         supplierCount={suppliers.length}
+        updateInfo={updateInfo}
+        checkingUpdate={checkingUpdate}
+        onCheckUpdate={() => checkAppUpdates(true)}
+        onInstallUpdate={installUpdate}
+        installingUpdate={installingUpdate}
       />
 
       <main className="lg:pl-64">
@@ -258,7 +341,6 @@ export default function App() {
               onNotify={showToast}
             />
           )}
-
           {activeTab === 'suppliers' && (
             <SuppliersView
               suppliers={suppliers}

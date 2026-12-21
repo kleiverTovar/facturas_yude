@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent as ReactKeyboardEvent, useEffect, useState } from 'react';
-import { ApiError, api } from '../lib/api';
+import { api } from '../lib/api';
 import {
   formatAmountPOS,
   formatControlInput,
@@ -49,10 +49,9 @@ interface AmountInputProps {
   label: string;
   value: string;
   onChange: (next: string) => void;
-  error?: string;
 }
 
-function PosAmountInput({ label, value, onChange, error }: AmountInputProps) {
+function PosAmountInput({ label, value, onChange }: AmountInputProps) {
   const stepAmount = (delta: number) => {
     const current = parseAmountInput(value);
     const next = Math.max(0, roundMoney(current + delta));
@@ -103,7 +102,6 @@ function PosAmountInput({ label, value, onChange, error }: AmountInputProps) {
           </button>
         </div>
       </div>
-      {error && <p className="mt-1 text-[11px] font-medium text-red-600">{error}</p>}
     </div>
   );
 }
@@ -170,18 +168,6 @@ export function InvoiceModal({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string[] | undefined>>({});
-
-  // Al corregir cualquier campo se limpian los errores del servidor de ese formulario.
-  useEffect(() => {
-    setFieldErrors({});
-  }, [date, issueDate, invoiceNumber, controlNumber, supplierRif, partyName, taxableInput, exemptInput, amountType]);
-
-  const fieldError = (name: string) => {
-    const message = fieldErrors[name]?.[0];
-    if (!message) return null;
-    return <p className="mt-1 text-[11px] font-medium text-red-600">{message}</p>;
-  };
 
   // Al cambiar la fecha del modal, buscar automáticamente la tasa BCV de ese día
   useEffect(() => {
@@ -261,7 +247,6 @@ export function InvoiceModal({
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
-    setFieldErrors({});
 
     const formattedRif = formatRifInput(supplierRif, rifPrefix);
     const cleanPartyName = partyName.trim();
@@ -271,16 +256,8 @@ export function InvoiceModal({
       setError('La fecha es obligatoria.');
       return;
     }
-    if (date > todayISO) {
-      setError('La fecha no puede ser futura.');
-      return;
-    }
     if (!issueDate) {
       setError('La fecha de emisión es obligatoria.');
-      return;
-    }
-    if (issueDate > todayISO) {
-      setError('La fecha de emisión no puede ser futura.');
       return;
     }
     if (!isValidRif(formattedRif)) {
@@ -331,9 +308,6 @@ export function InvoiceModal({
       );
       onClose();
     } catch (err) {
-      if (err instanceof ApiError && err.details) {
-        setFieldErrors(err.details);
-      }
       setError(err instanceof Error ? err.message : 'No se pudo guardar la factura.');
     } finally {
       setSubmitting(false);
@@ -408,12 +382,10 @@ export function InvoiceModal({
                   <input
                     type="date"
                     value={date}
-                    max={todayISO}
                     onChange={(e) => setDate(e.target.value)}
                     required
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
-                  {fieldError('date')}
                 </div>
 
                 <div>
@@ -423,12 +395,10 @@ export function InvoiceModal({
                   <input
                     type="date"
                     value={issueDate}
-                    max={todayISO}
                     onChange={(e) => setIssueDate(e.target.value)}
                     required
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
-                  {fieldError('issue_date')}
                 </div>
 
                 <div>
@@ -443,7 +413,6 @@ export function InvoiceModal({
                     required
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900 placeholder:text-slate-400 tabular-nums focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
-                  {fieldError('invoice_number')}
                 </div>
 
                 <div>
@@ -458,7 +427,6 @@ export function InvoiceModal({
                     required
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono uppercase text-slate-900 placeholder:text-slate-400 tabular-nums focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
-                  {fieldError('control_number')}
                 </div>
               </div>
             </section>
@@ -515,7 +483,6 @@ export function InvoiceModal({
                       className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-900 placeholder:text-slate-400 tabular-nums focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                     />
                   </div>
-                  {fieldError('supplier_rif')}
                 </div>
 
                 <div>
@@ -530,7 +497,6 @@ export function InvoiceModal({
                     required
                     className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
-                  {fieldError('supplier_name')}
                 </div>
               </div>
 
@@ -602,7 +568,6 @@ export function InvoiceModal({
                     label="Base Imponible (Bs.)"
                     value={taxableInput}
                     onChange={setTaxableInput}
-                    error={fieldErrors.taxable_base?.[0]}
                   />
                 )}
 
@@ -633,7 +598,6 @@ export function InvoiceModal({
                     label="Base Exenta (Bs.)"
                     value={exemptInput}
                     onChange={setExemptInput}
-                    error={fieldErrors.exempt_base?.[0]}
                   />
                 )}
               </div>

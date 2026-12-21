@@ -97,9 +97,8 @@ Tiempos medidos (SSD, PC local):
 | `pnpm start` | Solo el servidor ya compilado en `http://localhost:3001`. |
 | `pnpm electron:dev` | Compila y abre la app Electron en modo dev (usa `server/dist` y `client/dist` del repo). |
 | `pnpm electron:stage` | Compila + bundle + `build/electron-stage/` (sin red, ~2,2 MB). |
-| `pnpm electron:build` | Compila + bundle + stage + `electron-builder --win` (instalador NSIS) → `release/Yude-Facturas-Setup-<versión>.exe`. |
-| `pnpm electron:publish` | Igual que el anterior y además publica el release en GitHub (requiere `GH_TOKEN`). |
-| `pnpm electron:zip` | (Opcional/legado) Rehace el ZIP portable desde `release/win-unpacked`. |
+| `pnpm electron:build` | Compila + bundle + stage + `electron-builder --win` (target `dir`) + `package-zip.cjs` → `release/Yude-Facturas-0.1.0-win-x64.zip` (~140 MB). |
+| `pnpm electron:zip` | Solo rehace el ZIP final desde `release/win-unpacked` (carpeta `Yude Facturas/` adentro, verifica sin `.db`). |
 | `pnpm bundle:server` | Solo regenera `server/dist-bundle/index.mjs` y verifica que cargue. |
 
 ### Reglas de empaquetado (aprendidas)
@@ -145,88 +144,5 @@ Prueba hecha desde el ZIP real: se descomprimió en una carpeta local nueva
 - **El input de montos es tipo POS/cajero**: los dígitos entran de derecha a izquierda. Para escribir Bs. 250 hay que digitar `25000` (centavos). `parseAmountInput` espera formato es-VE ("1.234,56").
 - **`Yude Facturas.exe` no funciona suelto:** necesita las carpetas `resources/` y `locales/` que están a su lado. Para mover la app hay que copiar/descomprimir la carpeta completa.
 - **Para probar la app empaquetada** hay que descomprimir el ZIP en una carpeta local y lanzar el `.exe` de ahí. El script de prueba debe cerrar la ventana con `CloseMainWindow` (no `taskkill`), esperar a que mueran los procesos `Yude*` y comprobar que el puerto quedó libre.
-- **`pnpm electron:build` tarda unos minutos** (electron-builder descarga/verifica Electron y comprime ~313 MB al instalador).
-
----
-
-## Estado 2026-12-20 — Validaciones, duplicados y actualizaciones (FASE 3)
-
-### Decisiones tomadas
-- **Entrega:** instalador **NSIS por usuario** (`release/Yude-Facturas-Setup-<versión>.exe`). Se elimina el ZIP como formato principal. El instalador crea accesos directos y no pide administrador.
-- **Actualizaciones:** `electron-updater` consulta GitHub Releases en `kleiverTovar/YUDE_FACTURAS_RELEASES` (público); el código fuente vive en `kleiverTovar/YUDE_FACTURAS` (privado).
-- **Versión de esta entrega:** `0.2.0`.
-- **Duplicado:** una factura es duplicada cuando coinciden **RIF del proveedor + N° de factura + N° de control** (normalizados a mayúsculas y sin espacios sobrantes).
-- **Fechas:** se rechazan fechas de registro/emisión futuras y fechas inexistentes (ej. 31/02).
-
-### Validaciones y duplicados (servidor)
-- `server/src/lib/dates.ts`: `todayISO`, `isRealISODate`, `isFutureISODate`, `MIN_INVOICE_DATE = 2000-01-01`.
-- `server/src/lib/text.ts`: `normalizeKey` (trim + espacios colapsados + mayúsculas), `normalizeName`, `escapeLike`.
-- `server/src/schemas.ts`:
-  - Fechas reales, no futuras, no anteriores a 2000.
-  - RIF `J/V-12345678-9` en mayúsculas.
-  - N° factura/control 1–50 caracteres, solo letras/números/`- . / _` y espacios.
-  - Nombres 2–150 caracteres sin caracteres de control.
-  - Montos ≥ 0 con tope `9.999.999.999,99`; tasa > 0 y tope `1.000.000`; IVA 0–100.
-  - Validación cruzada según `amount_type` (imponible/exento/ambos).
-- `server/src/db.ts`:
-  - `PRAGMA busy_timeout = 5000`.
-  - `ensureInvoiceUniqueness()`: normaliza datos viejos, crea índice `UNIQUE(supplier_rif, invoice_number, control_number)` si no hay duplicados previos y **siempre** crea triggers `BEFORE INSERT/UPDATE` que abortan con `DUPLICATE_INVOICE`.
-  - `isDuplicateInvoiceError()` para traducir el error de SQLite a HTTP 409.
-- `server/src/routes/invoices.ts`:
-  - POST/PUT comprueban duplicado antes de guardar y responden `409` con `code: DUPLICATE_INVOICE` + `existing` (id, fecha, proveedor, números, total).
-  - Se captura también el error del trigger como red de seguridad.
-  - Búsquedas `LIKE` escapan `%`, `_` y `\`.
-  - Export valida mes/fechas reales.
-- `server/src/routes/suppliers.ts`: búsqueda escapada y POST devuelve `409 DUPLICATE_SUPPLIER` si el RIF ya existe.
-- `server/src/index.ts`:
-  - CORS restringido a `localhost`/`127.0.0.1`.
-  - `express.json({ limit: '100kb' })`, cabeceras de seguridad, 404 JSON para `/api`, handler de errores JSON (`INVALID_JSON`, `PAYLOAD_TOO_LARGE`).
-  - `uncaughtException` registra y cierra; `unhandledRejection` registra y **no** tumba el servidor.
-  - `/api/health` devuelve `version` (la pasa Electron como `APP_VERSION`).
-
-### Manejo de errores (cliente)
-- `client/src/lib/api.ts`: `ApiError` con `status`, `code`, `details` y `existing`; mensaje claro si no hay conexión con el servidor local.
-- `InvoiceModal`: errores por campo desde `details`, aviso de duplicado con la factura existente, bloqueo de doble envío, fechas máximas = hoy y validación de fechas futuras.
-- `ErrorBoundary` en `main.tsx` para evitar pantalla en blanco.
-- `SuppliersView`/`SettingsView` ya muestran el mensaje del servidor en el formulario.
-
-### Actualizaciones automáticas
-Archivos nuevos:
-```
-electron/updater.cjs   Lógica de electron-updater + IPC + diálogos
-electron/preload.cjs   Puente seguro (contextBridge) para la interfaz
-client/src/components/UpdateChecker.tsx   Tarjeta en Configuración
-client/src/global.d.ts Tipos de window.yudeApp
-```
-
-Flujo:
-1. Al abrir (10 s después) y cada 4 h, `autoUpdater.checkForUpdates()` (solo si `app.isPackaged`).
-2. Si hay versión nueva: diálogo **Descargar ahora / Más tarde** (`autoDownload = false`).
-3. Progreso visible en **Configuración → Versión y actualizaciones**.
-4. Al descargar: **Reiniciar e instalar** o instalar al cerrar (`autoInstallOnAppQuit = true`).
-5. IPC: `yude:get-version`, `yude:check-updates`, `yude:install-update`, evento `yude:update-status`.
-6. Los datos en `%APPDATA%\Yude Facturas` **no se tocan** en una actualización.
-
-Publicación: `GH_TOKEN` solo se configura en el entorno de desarrollo y debe tener permiso
-`Contents: Read and write` en el repositorio público `YUDE_FACTURAS_RELEASES`. Nunca incluir
-ese token en el código ni en el instalador.
-```bash
-pnpm electron:publish
-```
-Genera `release/Yude-Facturas-Setup-<versión>.exe`, `latest.yml`, `.blockmap` y crea el release `v<versión>`.
-El repositorio de Releases debe ser **público** para que las instalaciones descarguen sin credenciales;
-el repositorio del código fuente puede ser privado. Si no hay releases publicados, el actualizador
-registra "No published versions on GitHub" y la app sigue funcionando.
-
-### Empaquetado NSIS
-- `package.json`: `win.target = nsis` (x64), `nsis.oneClick = false`, `perMachine = false`, accesos directos, `deleteAppDataOnUninstall = false`.
-- `files` incluye `electron/preload.cjs` y `electron/updater.cjs`.
-- `extraResources` sigue llevando `server/` (bundle) y `client/`.
-- `electron-builder` incluye automáticamente `node_modules` de producción (`electron-updater` y sus dependencias) dentro de `app.asar`, y genera `resources/app-update.yml` desde la sección `publish`.
-- Verificado: `app.asar` contiene `node_modules/electron-updater`, `builder-util-runtime`, etc.; `app-update.yml` debe apuntar a `kleiverTovar/YUDE_FACTURAS_RELEASES`.
-
-### Pruebas realizadas (2026-12-20)
-- API (28/28): duplicado exacto y normalizado → 409 con `existing`; RIF+factura con distinto control → 201; RIF+control con distinta factura → 201; editar a duplicado → 409; fechas futuras/inexistentes → 400; montos y tasa inválidos → 400; búsqueda con `%` literal; JSON inválido; 404 API; proveedor duplicado; export inválido; export xlsx; delete.
-- Migración (5/5): BD vieja con duplicados arranca, avisa que no crea el índice, normaliza a mayúsculas, el trigger bloquea inserciones y la API responde 409.
-- App empaquetada 0.2.0: arranca, `/api/health` con versión 0.2.0, CRUD y duplicado 409, el actualizador consulta GitHub sin tumbar la app, cierre limpio y puerto liberado.
+- **`pnpm electron:build` tarda unos minutos** (electron-builder descarga/verifica Electron y comprime ~313 MB a ZIP).
 

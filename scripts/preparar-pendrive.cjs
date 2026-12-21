@@ -2,15 +2,14 @@
  * Prepara un paquete limpio para copiar a un pendrive y pasar a otro equipo.
  *
  * INCLUYE:
- *   - El instalador release/Yude-Facturas-Setup-*.exe (listo para usar)
- *   - latest.yml (manifiesto de actualizaciones, opcional para publicar)
+ *   - El ZIP distribuible release/Yude-Facturas-*-win-x64.zip (listo para usar)
  *   - El codigo fuente completo (para seguir trabajando en el otro equipo)
  *   - Documentacion (AGENTS.md, DISTRIBUCION.md, LEEME-TRANSFERENCIA.txt)
  *
  * EXCLUYE (se regeneran en el otro equipo con `pnpm install` / `pnpm electron:build`):
  *   - node_modules/ (~650 MB)
  *   - build/ (staging de electron-builder)
- *   - release/win-unpacked/ (~313 MB, intermedio del instalador)
+ *   - release/win-unpacked/ (~313 MB, intermedio: el ZIP ya lo contiene comprimido)
  *   - server/data/ (bases de datos de DESARROLLO con datos de prueba)
  *   - .git, caches
  *
@@ -81,13 +80,13 @@ console.log('Preparando paquete para pendrive...');
 console.log('Origen:  ', root);
 console.log('Destino: ', destino);
 
-// El instalador distribuible debe existir antes de armar el paquete
+// El ZIP distribuible debe existir antes de armar el paquete
 const releaseDir = path.join(root, 'release');
-const releaseFiles = fs.existsSync(releaseDir) ? fs.readdirSync(releaseDir) : [];
-const installer = releaseFiles.find((f) => /^Yude-Facturas-Setup-.*\.exe$/i.test(f));
-const latestYml = releaseFiles.find((f) => f === 'latest.yml');
-if (!installer) {
-  console.error('\nERROR: no se encontro el instalador en release/.');
+const zip = fs.existsSync(releaseDir)
+  ? fs.readdirSync(releaseDir).find((f) => /^Yude-Facturas-.*-win-x64\.zip$/.test(f))
+  : undefined;
+if (!zip) {
+  console.error('\nERROR: no se encontro el ZIP distribuible en release/.');
   console.error('Ejecuta primero:  pnpm electron:build');
   process.exit(1);
 }
@@ -122,8 +121,7 @@ if (dbs.length > 0) {
   process.exit(1);
 }
 console.log('Verificado: el paquete NO contiene ninguna base de datos.');
-console.log(`Instalador incluido: release/${installer}`);
-if (latestYml) console.log(`Manifiesto de actualizaciones incluido: release/${latestYml}`);
+console.log(`ZIP distribuible incluido: release/${zip}`);
 
 // Crear ZIP con tar (incluido en Windows 10/11)
 const zipSalida = `${destino}.zip`;

@@ -8,62 +8,36 @@ import type {
   Supplier,
 } from '../types';
 
-export type ApiFieldErrors = Record<string, string[] | undefined>;
-
-/** Error de la API con los datos que envía el servidor (campo inválido, duplicado, etc.). */
 export class ApiError extends Error {
-  status: number;
-  code?: string;
-  details?: ApiFieldErrors;
-  existing?: unknown;
-
   constructor(
     message: string,
-    options: { status: number; code?: string; details?: ApiFieldErrors; existing?: unknown },
+    public readonly status: number,
+    public readonly duplicated?: boolean,
   ) {
     super(message);
     this.name = 'ApiError';
-    this.status = options.status;
-    this.code = options.code;
-    this.details = options.details;
-    this.existing = options.existing;
   }
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options?.headers ?? {}),
-      },
-    });
-  } catch {
-    throw new ApiError(
-      'No se pudo conectar con el servidor local de la aplicación. Cierra y vuelve a abrir Yude Facturas.',
-      { status: 0, code: 'NETWORK_ERROR' },
-    );
-  }
+  const response = await fetch(url, {
+    headers: {
+      'Content-Type': 'application/json',
+      ...options?.headers,
+    },
+    ...options,
+  });
 
   if (response.status === 204) {
     return undefined as T;
   }
 
-  const data = await response.json().catch(() => null);
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message =
       typeof data?.error === 'string' ? data.error : `Error de red (${response.status})`;
-    throw new ApiError(message, {
-      status: response.status,
-      code: typeof data?.code === 'string' ? data.code : undefined,
-      details:
-        data?.details && typeof data.details === 'object'
-          ? (data.details as ApiFieldErrors)
-          : undefined,
-      existing: data?.existing,
-    });
+    const duplicated = response.status === 409 || /duplicad/i.test(message);
+    throw new ApiError(message, response.status, duplicated);
   }
 
   return data as T;
@@ -110,10 +84,7 @@ export const api = {
     return request(`/api/suppliers${query}`);
   },
 
-  async createSupplier(payload: {
-    rif: string;
-    name: string;
-  }): Promise<{ supplier: Supplier }> {
+  async createSupplier(payload: { rif: string; name: string }): Promise<{ supplier: Supplier }> {
     return request('/api/suppliers', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -151,9 +122,5 @@ export const api = {
     if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) params.set('date', date);
     const query = params.toString();
     return request(`/api/exchange-rate${query ? `?${query}` : ''}`);
-  },
-
-  async getHealth(): Promise<{ status: string; version: string }> {
-    return request('/api/health');
   },
 };

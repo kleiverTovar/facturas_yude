@@ -10,3 +10,7 @@ server/data/*
 !server/data/.gitkeep
 *.log
 *.tsbuildinfo
+.env
+.env.local
+.DS_Store
+Thumbs.db
