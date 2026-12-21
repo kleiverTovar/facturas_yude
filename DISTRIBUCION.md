@@ -114,66 +114,51 @@ Qué hace el build, en orden:
 El servidor bundleado reemplazó a los 232 paquetes de `node_modules` (350 MB) y es lo
 que hizo bajar el arranque de ~100 s a 2–5 s.
 
-## Nota sobre la firma de código
+## Actualizaciones automáticas de la aplicación
 
-El `.exe` no está firmado. Para distribución pública (internet abierto) Windows
-mostrará el aviso de SmartScreen a todos los usuarios y no se puede "ejecutar de
-todas formas" de forma silenciosa. Las opciones son:
-
-- **Distribución por contactos conocidos**: el aviso es aceptable (un clic extra).
-- **Distribución comercial**: comprar un certificado de firma de código (Code Signing,
-  ~$70–400/año) y configurarlo en `electron-builder` con la sección `win.certificateFile`.
-
----
-
-## Actualizaciones de la aplicación
-
-El código fuente está en GitHub (privado):
+El código fuente está en GitHub (público):
 https://github.com/kleiverTovar/facturas_yude
 
-Cada vez que se publica una nueva versión, se crea un **Release** en GitHub con el
-ZIP adjunto (`Yude-Facturas-<version>-win-x64.zip`).
+Cada vez que se sube un cambio al repositorio (`git push origin main`), **GitHub Actions**
+construye automáticamente la aplicación, genera el ZIP y crea un Release con el ZIP
+adjunto. Las aplicaciones instaladas en las PCs de los usuarios se actualizan
+**silenciosamente y sin intervención del usuario** mediante `electron-updater`.
 
-### Actualizar desde la aplicación (recomendado)
+### ¿Cómo recibe el usuario una actualización?
 
-1. Al abrir la app, se consulta automáticamente si hay una versión nueva en GitHub.
-2. Si hay actualización, aparece un botón **"Actualizar a vX.Y.Z"** en el menú lateral.
-3. Al hacer clic, la app descarga el ZIP silenciosamente en segundo plano.
-4. Al cerrar la aplicación, se instala la actualización sobre los archivos existentes.
-
-> **Repositorio privado:** para que la app pueda consultar los releases sin un token,
-> el repositorio debe ser **público**. Si lo mantienes privado, debes inyectar un
-> Personal Access Token (PAT) de GitHub en el proceso principal o hacer el repo
-> público.
+1. El usuario solo tiene que tener la aplicación instalada (descomprimida en su PC).
+2. Al abrir la app, se consulta automáticamente si hay una versión nueva en GitHub Releases.
+3. Si hay actualización, aparece un botón **"Actualizar a vX.Y.Z"** en el menú lateral.
+4. Al hacer clic, la app descarga el ZIP en segundo plano.
+5. Al cerrar la aplicación, se instala la actualización automáticamente.
 
 ### Cómo publicar una actualización (desarrollador)
 
-1. Modifica el código y comprueba que todo funcione (`pnpm electron:dev`).
-2. Sube los cambios:
-   ```bash
-   git add -A
-   git commit -m "descripción de la mejora"
-   git push origin main
-   ```
-3. Genera el ZIP: `pnpm electron:build` → crea `release/Yude-Facturas-<version>-win-x64.zip`.
-4. En GitHub, ve a **Releases → Create a new release**, etiqueta `v0.1.1`, etc., y
-   adjunta el ZIP generado.
-5. Los usuarios verán el botón de actualización al abrir la app.
+Solo necesitas hacer tres cosas:
 
-### Acceso del otro equipo al repositorio (privado)
+```bash
+# 1. Actualiza la versión en package.json si quieres un release nuevo (ej. 0.1.0 → 0.1.1)
+# 2. Sube los cambios:
+git add -A
+git commit -m "descripción de la mejora"
+git push origin main
+```
 
-Como el repositorio es privado, la otra persona necesita acceso:
+GitHub Actions se encarga del resto:
+- Compila servidor y cliente.
+- Empaqueta Electron y genera `release/Yude-Facturas-<version>-win-x64.zip`.
+- Crea un Release en GitHub con el ZIP adjunto.
+- Los usuarios reciben la actualización automáticamente.
 
-1. En GitHub, ve a **Settings → Collaborators → Add people** e invita a la persona
-   por su usuario de GitHub (necesita su propia cuenta gratuita).
-2. Ella acepta la invitación y clona:
-   ```bash
-   git clone https://github.com/kleiverTovar/facturas_yude.git
-   ```
-3. Para trabajar: `pnpm install` y `pnpm electron:dev`.
-4. Para generar el ZIP de distribución: `pnpm electron:build`.
+> **Repositorio público:** el repo es público para que `electron-updater` pueda consultar
+> los releases sin necesidad de token de autenticación.
 
-Si no quieres crear una cuenta de GitHub para la otra persona, la alternativa es
-entregarle directamente el ZIP generado en `release/` (no necesita código fuente
-para solo usar la aplicación).
+### Autoría y términos
+
+© 2026 **Kleiver Tovar** (TSU en Informática). Todos los derechos reservados.
+
+- Está **prohibida la venta** de este software sin permiso explícito del autor.
+- Véase el archivo `LICENSE` para los términos completos.
+- Atribución obligatoria al usar o distribuir el software.
+
 

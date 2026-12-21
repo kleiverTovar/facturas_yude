@@ -2,8 +2,19 @@
   "name": "yude-facturas",
   "version": "0.1.0",
   "private": true,
-  "description": "Sistema local y escalable de control y registro de facturas",
-  "author": "Yude",
+  "description": "Sistema local y escalable de control y registro de facturas - Creado por Kleiver Tovar (TSU en Informática)",
+  "author": {
+    "name": "Kleiver Tovar",
+    "title": "TSU en Informática",
+    "email": "",
+    "url": "https://github.com/kleiverTovar"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/kleiverTovar/facturas_yude",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kleiverTovar/facturas_yude.git"
+  },
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "concurrently -k \"pnpm --dir server dev\" \"pnpm --dir client dev\"",
@@ -63,5 +74,8 @@
         }
       ]
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

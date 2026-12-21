@@ -176,12 +176,18 @@ debe ser **público**. Si se mantiene privado, hay dos opciones:
 - Para trabajar: `pnpm install` + `pnpm electron:dev`. Para generar el ZIP:
   `pnpm electron:build`.
 
-**Flujo de trabajo al publicar una actualización:**
+**Flujo de trabajo al publicar una actualización (automático vía GitHub Actions):**
 1. Modificar código en el equipo de desarrollo.
-2. `git add -A && git commit -m "..." && git push origin main`.
-3. En GitHub, crear una nueva Release (tag `v0.1.1`, etc.) y adjuntar el ZIP
-   generado con `pnpm electron:build` (en `release/`).
-4. Los usuarios ven el botón de actualización en la app y pueden descargarlo.
+2. Actualizar la versión en `package.json` (ej. `0.1.0` → `0.1.1`) si se quiere publicar un release nuevo.
+3. `git add -A && git commit -m "..." && git push origin main`.
+4. GitHub Actions detecta el push, construye el servidor, el cliente y Electron, genera el ZIP y crea automáticamente el Release en GitHub con el ZIP adjunto.
+5. Los usuarios ven el botón de actualización en la app y se actualizan silenciosamente sin hacer nada.
+
+**Repositorio:** https://github.com/kleiverTovar/facturas_yude (público)
+
+**Para que GitHub Actions funcione:** no se necesita configurar secrets adicionales. El `GITHUB_TOKEN` automático de GitHub Actions tiene permisos para crear releases y subir assets en el repositorio donde se ejecuta el workflow.
+
+**Electron-updater:** la app consulta `app-update.yml` (repo `kleiverTovar/facturas_yude`) y descarga/instala actualizaciones silenciosamente al cerrar.
 
 
 ### Cosas a tener en cuenta al trabajar
@@ -190,3 +196,4 @@ debe ser **público**. Si se mantiene privado, hay dos opciones:
 - **Para probar la app empaquetada** hay que descomprimir el ZIP en una carpeta local y lanzar el `.exe` de ahí. El script de prueba debe cerrar la ventana con `CloseMainWindow` (no `taskkill`), esperar a que mueran los procesos `Yude*` y comprobar que el puerto quedó libre.
 - **`pnpm electron:build` tarda unos minutos** (electron-builder descarga/verifica Electron y comprime ~313 MB a ZIP).
 - **Validaciones:** el servidor rechaza con `409` facturas duplicadas (mismo RIF + N° factura + fecha de emisión) tanto al crear como al editar. El cliente muestra el error en un toast.
+- **Actualización automática:** `electron-updater` está integrado en `electron/main.cjs`. Descarga en segundo plano y se instala al cerrar (`autoInstallOnAppQuit = true`). El usuario no hace nada.

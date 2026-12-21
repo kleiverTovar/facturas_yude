@@ -7,7 +7,7 @@ QUE HAY EN ESTE PAQUETE
   release/Yude-Facturas-0.1.0-win-x64.zip  <- EL PROGRAMA (ZIP)
   client/  server/  electron/              <- codigo fuente
   scripts/                                 <- scripts de build
-  AGENTS.md  DISTRIBUCION.md               <- documentacion
+  AGENTS.md  DISTRIBUCION.md  LICENSE  README.md  <- documentacion
 
 QUE NO HAY (a proposito)
 ------------------------
@@ -34,8 +34,14 @@ QUE NO HAY (a proposito)
   5. Listo. No requiere Node.js ni instalar nada.
      Los siguientes arranques tardan 2-5 segundos.
 
+  ACTUALIZACIONES AUTOMATICAS:
+  La aplicación se actualiza sola desde GitHub. Cuando haya una nueva version,
+  aparecera un boton "Actualizar" en el menu lateral. La descarga e
+  instalacion son silenciosas; solo hay que cerrar la app para aplicar la
+  actualizacion.
+
   Requisitos: Windows 10/11 64 bits, ~350 MB libres, internet solo
-  para la tasa BCV del dia.
+  para la tasa BCV del dia y para consultar actualizaciones.
 
   IMPORTANTE: no saques el .exe solo de la carpeta. Necesita las
   carpetas resources/ y locales/ que estan junto a el.
@@ -77,4 +83,15 @@ QUE NO HAY (a proposito)
 
   Ojo: la base de datos del modo desarrollo (pnpm dev / pnpm start)
   esta en la carpeta server/data/ del proyecto y NO se copio aqui.
+
+================================================================
+  AUTORIA Y TERMINOS
+================================================================
+
+  © 2026 Kleiver Tovar (TSU en Informatica). Todos los derechos reservados.
+  https://github.com/kleiverTovar/facturas_yude
+
+  Prohibida la venta sin permiso explícito del autor.
+  Véase el archivo LICENSE para los términos completos.
+
 ================================================================
